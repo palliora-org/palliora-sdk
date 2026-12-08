@@ -793,7 +793,8 @@ budget in seconds.
 `{ NativeExecute: "Inference" }` runs no image of yours. The orchestrator reads the **first**
 input file as a complete OpenAI-compatible `/v1/chat/completions` request body, POSTs it to
 Ollama, and submits the raw JSON response as the result. Supply a full request body as your
-input — not a bare prompt.
+input — not a bare prompt. A `postCheck` step (§6.8) runs after the inference call too, on
+orchestrator 0.3.0 and later, and sees the raw response at `/result`.
 
 `{ NativeExecute: "ContractAccess" }` also runs no image, and no container at all: it grants
 the key to the threshold-encrypted contract its input references, and submits that key —
@@ -824,6 +825,39 @@ sys.exit(0)
 ```
 
 ---
+
+### 6.8 The `postCheck` step: attesting a result
+
+`contract.postCheck` names a second program the orchestrator runs **after a successful
+compute step**, whether that step was a container or the built-in inference path (§6.6;
+inference needs orchestrator 0.3.0 or later). The chain neither prices nor validates it
+(§3.3): its fee fields are ignored and settlement reads only `compute`.
+
+What the post-check container sees:
+
+| Mount | Contents |
+|---|---|
+| `/input` | the step's own `input`, materialized as in §6.2; `"Null"` is allowed |
+| `/result` | the compute output, read-only: the container's stdout+stderr, or the raw Ollama response |
+| `/output` | scratch, never read |
+
+- `postCheck.program` must be an `Inline` registry reference. `Url`, `Ipfs` and
+  `NativeExecute` make the orchestrator reject the job before anything runs.
+- Its combined stdout+stderr is submitted **alongside** the result, in the result envelope's
+  `postCheck.input` (plaintext, never encrypted), not in place of it.
+- Its exit code replaces the compute step's `ExecutionOutcome` (§6.4): `0` keeps `Success`,
+  non-zero gives `Failed`, a timeout gives `Terminated`. Its run time is added to
+  `compute_duration_ms`, which is bounded on-chain (§5).
+- It gets `ATTESTATION_URL` and `PCCS_URL` from the orchestrator's environment when set, and
+  nothing from the contract.
+
+The reference program is compute-core's `attestation_verifier` image: it fetches the TDX
+quote of the CVM the orchestrator runs in, verifies it with dcap-qvl, checks the compose
+hash, and prints one JSON document. A `"TEE"` agreement naming that image as `postCheck`
+gets a result whose envelope carries the attestation; `scripts/attested-compute-live.mjs`
+and `scripts/attested-inference-live.mjs` show the container and inference shapes. The
+compute-scan indexer maps the document to `verification` on the result and `tee` on the
+contract and each invocation.
 
 ## 7. Known drift — read before debugging
 
