@@ -16,7 +16,7 @@ export { getEvents } from "./events";
 export { getCall, getCallMetadata, getCallArgs } from "./calls";
 export { getTransfers } from "./transfers";
 export { getExtrinsics, getExtrinsic } from "./extrinsics";
-export { getAddresses, getAddress } from "./addresses";
+export { getAddresses, getAddress, getAddressTokens } from "./addresses";
 export { getBlob } from "./blobs";
 export { getGuardianGroups, getGuardianGroup, getGuardians, getGuardian } from "./guardians";
 export { getAccess } from "./access";

@@ -1,5 +1,5 @@
 import type { IndexerClient } from "./client";
-import type { AddressDocument, DataOnlyResponse } from "./types";
+import type { AddressDocument, DataOnlyResponse, TokenBalanceDocument } from "./types";
 
 /**
  * Fetch the top 50 addresses by balance.
@@ -31,4 +31,21 @@ export async function getAddress(
   address: string,
 ): Promise<DataOnlyResponse<AddressDocument>> {
   return client.get(`/api/address/${encodeURIComponent(address)}`);
+}
+
+/**
+ * Fetch an address's non-native token balances (USDC, bridged assets).
+ *
+ * `GET /api/address/:address/tokens`
+ *
+ * Amounts are raw: scale them by the decimals the token was registered with.
+ *
+ * @param client   Configured {@link IndexerClient}
+ * @param address  The substrate address to look up
+ */
+export async function getAddressTokens(
+  client: IndexerClient,
+  address: string,
+): Promise<DataOnlyResponse<TokenBalanceDocument[]>> {
+  return client.get(`/api/address/${encodeURIComponent(address)}/tokens`);
 }

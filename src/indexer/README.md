@@ -209,6 +209,7 @@ Indexer excludes `nonce`, `_id`, `tip`, `signature` from responses.
 |---|---|---|
 | `getAddresses(client)` | `GET /api/addresses` | `AddressDocument[]` (raw array) |
 | `getAddress(client, address)` | `GET /api/address/:address` | `DataOnlyResponse<AddressDocument>` |
+| `getAddressTokens(client, address)` | `GET /api/address/:address/tokens` | `DataOnlyResponse<TokenBalanceDocument[]>` |
 
 ### Blobs
 

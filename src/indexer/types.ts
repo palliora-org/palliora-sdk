@@ -74,6 +74,10 @@ export interface ContractDocument {
   parties?: string[];
   responses?: ContractResponse[];
   fee?: string | number;
+  /** Currency of every compute amount on this contract (deposit, fees, refund). */
+  currency?: IndexedCurrency;
+  /** Currency that paid the agreement extrinsic's transaction fee. */
+  extrinsicFeeCurrency?: IndexedCurrency;
   creationTime?: number;
   computeTx?: unknown;
   indexer?: IndexerMeta;
@@ -252,14 +256,28 @@ export interface CallArgsQuery {
 
 // ── Transfers ───────────────────────────────────────────────────────────────
 
+/**
+ * Currency as the indexer stores it: "Native", "USDC" or "ForeignAsset:<id>".
+ * Amounts beside it are raw units of that currency.
+ */
+export type IndexedCurrency = "Native" | "USDC" | `ForeignAsset:${number}` | string;
+
 export interface TransferDocument {
   indexer: IndexerMeta;
+  from?: string;
+  to?: string;
+  /** Raw amount; a number, or a hex string when it exceeds 2^53. */
+  balance?: string | number;
+  /** Absent on transfers indexed before token transfers were tracked (all native). */
+  currency?: IndexedCurrency;
   [key: string]: unknown;
 }
 
 export interface TransfersQuery {
   page?: number;
   page_size?: number;
+  /** Only transfers of this currency. */
+  currency?: IndexedCurrency;
 }
 
 // ── Extrinsics ──────────────────────────────────────────────────────────────
@@ -274,6 +292,10 @@ export interface ExtrinsicDocument {
   };
   hash: string;
   isSigned: boolean;
+  /** Signed only: the currency that paid the transaction fee. */
+  feeCurrency?: IndexedCurrency;
+  /** Signed only: raw fee, tip included, in `feeCurrency` units (decimal string). */
+  fee?: string;
   [key: string]: unknown;
 }
 
@@ -282,6 +304,8 @@ export interface ExtrinsicsQuery {
   page_size?: number;
   /** Set to `"true"` to return only signed extrinsics. */
   signed_only?: "true" | "false" | boolean;
+  /** Only extrinsics whose fee was paid in this currency. */
+  fee_currency?: IndexedCurrency;
 }
 
 // ── Addresses ───────────────────────────────────────────────────────────────
@@ -289,7 +313,20 @@ export interface ExtrinsicsQuery {
 export interface AddressDocument {
   address: string;
   balance: string | number;
+  /** Non-native balances (served by `getAddress` only). */
+  tokens?: TokenBalanceDocument[];
   [key: string]: unknown;
+}
+
+/** One non-native currency balance of an address, raw units as decimal strings. */
+export interface TokenBalanceDocument {
+  currency: IndexedCurrency;
+  /** The on-chain CurrencyId as JSON, e.g. `{ "foreignAsset": 0 }`. */
+  currencyId: unknown;
+  free: string;
+  reserved: string;
+  frozen: string;
+  total: string;
 }
 
 // ── Blobs ───────────────────────────────────────────────────────────────────
