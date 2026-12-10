@@ -220,8 +220,16 @@ chain has none registered.
 |---|---|---|
 | `getCurrencies(client)` | `GET /api/currencies` | `DataOnlyResponse<CurrencyDocument[]>` |
 | `getCurrency(client, currency)` | `GET /api/currency/:currency` | `DataOnlyResponse<CurrencyDocument>` |
+| `getCurrencyDecimals(client, currency)` | `GET /api/currency/:currency` (cached; `Native` is 18 without a request) | `number` |
 
 `currency` is `"USDC"` or `"ForeignAsset:<id>"`; `404` when the currency has no registered metadata.
+
+Amounts everywhere are raw units. Transfers, contracts and results carry `decimals` and `symbol` when
+the currency is known; scale with `formatTokenAmount(raw, decimals)` and parse user input with
+`parseTokenAmount("1.5", decimals)`.
+
+Address filters: `getTransfers(client, { address })` (either side), `{ from }`, `{ to }`;
+`getExtrinsics(client, { signer })`.
 
 ### Blobs
 

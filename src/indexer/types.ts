@@ -62,7 +62,7 @@ export interface ContractResponse {
   [key: string]: unknown;
 }
 
-export interface ContractDocument {
+export interface ContractDocument extends CurrencyInfo {
   contractId: string;
   creator?: string;
   owner?: string;
@@ -87,6 +87,15 @@ export interface ContractDocument {
 export interface ContractsQuery {
   page?: number;
   page_size?: number;
+  /** Only contracts whose deposit and settlement are in this currency. */
+  currency?: IndexedCurrency;
+}
+
+/** Added by the indexer to documents whose currency has known metadata. */
+export interface CurrencyInfo {
+  /** Raw amounts carry `10^decimals` units per whole token. */
+  decimals?: number;
+  symbol?: string;
 }
 
 export interface ComputeDocument {
@@ -123,10 +132,12 @@ export interface ResultFeeBreakdown {
 }
 
 /** One execution stored in `palliora-compute.results`. */
-export interface ResultDocument {
+export interface ResultDocument extends CurrencyInfo {
   resultId: string;
   contractId: string;
   contractType?: string;
+  /** Currency of every amount in `feeBreakdown`, inherited from the contract. */
+  currency?: IndexedCurrency;
   submitor?: string;
   computeDurationMs?: number;
   executionOutcome?: unknown;
@@ -262,11 +273,14 @@ export interface CallArgsQuery {
  */
 export type IndexedCurrency = "Native" | "USDC" | `ForeignAsset:${number}` | string;
 
-export interface TransferDocument {
+export interface TransferDocument extends CurrencyInfo {
   indexer: IndexerMeta;
   from?: string;
   to?: string;
-  /** Raw amount; a number, or a hex string when it exceeds 2^53. */
+  /**
+   * Raw amount as a decimal string. Transfers indexed before amounts were normalized may
+   * hold a number, or a hex string above 2^53; `BigInt()` reads all three.
+   */
   balance?: string | number;
   /** Absent on transfers indexed before token transfers were tracked (all native). */
   currency?: IndexedCurrency;
@@ -278,6 +292,12 @@ export interface TransfersQuery {
   page_size?: number;
   /** Only transfers of this currency. */
   currency?: IndexedCurrency;
+  /** Transfers sent or received by this address. */
+  address?: string;
+  /** Transfers sent by this address. */
+  from?: string;
+  /** Transfers received by this address. */
+  to?: string;
 }
 
 // ── Extrinsics ──────────────────────────────────────────────────────────────
@@ -306,6 +326,8 @@ export interface ExtrinsicsQuery {
   signed_only?: "true" | "false" | boolean;
   /** Only extrinsics whose fee was paid in this currency. */
   fee_currency?: IndexedCurrency;
+  /** Only extrinsics signed by this address. */
+  signer?: string;
 }
 
 // ── Addresses ───────────────────────────────────────────────────────────────
