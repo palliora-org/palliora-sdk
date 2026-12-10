@@ -323,10 +323,28 @@ export interface TokenBalanceDocument {
   currency: IndexedCurrency;
   /** The on-chain CurrencyId as JSON, e.g. `{ "foreignAsset": 0 }`. */
   currencyId: unknown;
+  /** The currency's decimals; `null` until its metadata is registered on chain. */
+  decimals: number | null;
+  /** The currency's symbol; `null` until its metadata is registered on chain. */
+  symbol: string | null;
   free: string;
   reserved: string;
   frozen: string;
   total: string;
+}
+
+// ── Currencies ──────────────────────────────────────────────────────────────
+
+/** A non-native currency's registered metadata (vector pallet). */
+export interface CurrencyDocument {
+  currency: IndexedCurrency;
+  /** The on-chain CurrencyId as JSON, e.g. `{ "foreignAsset": 0 }`. */
+  currencyId: unknown;
+  /** Raw amounts carry `10^decimals` units per whole token. */
+  decimals: number;
+  symbol: string;
+  /** Bridge-side asset id; only for assets registered through `registerBridgedAsset`. */
+  assetId?: string;
 }
 
 // ── Blobs ───────────────────────────────────────────────────────────────────

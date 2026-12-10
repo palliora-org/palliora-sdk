@@ -211,6 +211,18 @@ Indexer excludes `nonce`, `_id`, `tip`, `signature` from responses.
 | `getAddress(client, address)` | `GET /api/address/:address` | `DataOnlyResponse<AddressDocument>` |
 | `getAddressTokens(client, address)` | `GET /api/address/:address/tokens` | `DataOnlyResponse<TokenBalanceDocument[]>` |
 
+Token balances are raw units; each carries the currency's `decimals` and `symbol`, or `null` while the
+chain has none registered.
+
+### Currencies
+
+| Function | Endpoint | Returns |
+|---|---|---|
+| `getCurrencies(client)` | `GET /api/currencies` | `DataOnlyResponse<CurrencyDocument[]>` |
+| `getCurrency(client, currency)` | `GET /api/currency/:currency` | `DataOnlyResponse<CurrencyDocument>` |
+
+`currency` is `"USDC"` or `"ForeignAsset:<id>"`; `404` when the currency has no registered metadata.
+
 ### Blobs
 
 | Function | Endpoint | Returns |
@@ -292,6 +304,7 @@ src/indexer/
 ├── transfers.ts
 ├── extrinsics.ts
 ├── addresses.ts
+├── currencies.ts   # getCurrencies, getCurrency
 ├── blobs.ts
 ├── guardians.ts
 ├── access.ts
