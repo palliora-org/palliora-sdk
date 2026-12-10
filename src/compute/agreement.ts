@@ -1,4 +1,4 @@
-import { findEvent, getApi, getGuardianAddress, getKeyring, signAndSend, type API_TYPES } from "../chain";
+import { findEvent, getApi, getGuardianAddress, getKeyring, signAndSend, feeCurrencyOption, type API_TYPES } from "../chain";
 import { assert, debugLog, toAtomicPaliAmount } from "../utils";
 import type { KeyringPair } from "@polkadot/keyring/types";
 import type { SubmittableExtrinsic } from "@polkadot/api/types";
@@ -78,6 +78,8 @@ export async function createAgreement(
   contract: ComputeContract,
   account: KeyringPair,
   oracle_quore_id: string | undefined = undefined,
+  /** Currency that pays this extrinsic's transaction fee; independent of `contract.currencyId`. */
+  feeCurrency?: CurrencyId,
 ): Promise<{
   blockNumber: number;
   index: number;
@@ -103,6 +105,7 @@ export async function createAgreement(
       verification: 0,
       compute: contract.contractType === "Active" ? 1 : 0,
     },
+    ...feeCurrencyOption(feeCurrency),
   };
 
   const { tx_result, blockNumber, index, hash } = await signAndSend(

@@ -91,3 +91,23 @@ export async function formatBalanceWithTokenProperties(balance: string | number 
 }
 
 export const tokenToBigint = toAtomicPaliAmount;
+
+/**
+ * Formats a raw amount of any currency, e.g. `formatTokenAmount(1500000000000000000n, 18)`
+ * gives "1.5". Takes the decimals from the currency's metadata: the indexer's
+ * `decimals` field or `getCurrencyDecimals`.
+ */
+export const formatTokenAmount = (raw: bigint | string | number, decimals: number): string => {
+  return formatUnits(BigInt(raw), decimals);
+};
+
+/** Parses a whole-token amount such as "1.5" into raw units of a currency with `decimals`. */
+export const parseTokenAmount = (amount: string | number, decimals: number): bigint => {
+  const normalizedAmount = String(amount).trim();
+
+  if (!normalizedAmount) {
+    throw new Error("Token amount cannot be empty");
+  }
+
+  return parseUnits(normalizedAmount, decimals);
+};
