@@ -12,10 +12,20 @@ import type { EventRecord } from "@polkadot/types/interfaces";
 import type { ApiPromise } from "@polkadot/api";
 import type { Header, SignedBlock } from "@polkadot/types/interfaces";
 import { AgreementStatus, ContractInfo, ContractType, InvocationInfo, SubmissionReceipt } from "./types";
+import type { CurrencyId } from "./types";
 
 /** ISubmittableResult extended with the concrete blockNumber present after finalization */
 interface SubmittableResultExtended extends ISubmittableResult {
   readonly blockNumber?: { toNumber(): number };
+}
+
+/**
+ * signAndSend option selecting the currency that pays the transaction fee (and tip).
+ * "Native" (or omitted) pays in PALI; any other currency needs an exchange rate set
+ * in `currencyTxPayment.exchangeRates`, or the pool rejects the extrinsic (1010).
+ */
+export function feeCurrencyOption(feeCurrency?: CurrencyId): { currencyId: CurrencyId | null } {
+  return { currencyId: !feeCurrency || feeCurrency === "Native" ? null : feeCurrency };
 }
 
 export const signAndSend = async (request: SubmittableExtrinsic<'promise'>, account: KeyringPair, opts: Record<string, unknown> = DEFAULT_COMPUTE_PAYLOAD) => {
