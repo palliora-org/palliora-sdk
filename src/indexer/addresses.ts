@@ -1,19 +1,33 @@
 import type { IndexerClient } from "./client";
-import type { AddressDocument, DataOnlyResponse, TokenBalanceDocument } from "./types";
+import type {
+  AddressDocument,
+  AddressesQuery,
+  DataOnlyResponse,
+  PaginatedResponse,
+  TokenBalanceDocument,
+} from "./types";
 
 /**
- * Fetch the top 50 addresses by balance.
+ * Fetch addresses by native balance, highest first.
  *
  * `GET /api/addresses`
  *
- * **Note:** This endpoint returns a raw array, not a `{ success, data }` envelope.
+ * Without a query: the top 50 as a raw array, not a `{ success, data }` envelope. With
+ * `page` or `page_size`: that page with `total`.
  *
  * @param client  Configured {@link IndexerClient}
+ * @param query   Pagination — `page` (0-indexed), `page_size` (max 100)
  */
+export async function getAddresses(client: IndexerClient): Promise<AddressDocument[]>;
 export async function getAddresses(
   client: IndexerClient,
-): Promise<AddressDocument[]> {
-  return client.get("/api/addresses");
+  query: AddressesQuery,
+): Promise<PaginatedResponse<AddressDocument>>;
+export async function getAddresses(
+  client: IndexerClient,
+  query?: AddressesQuery,
+): Promise<AddressDocument[] | PaginatedResponse<AddressDocument>> {
+  return client.get("/api/addresses", query ? { ...query } : undefined);
 }
 
 /**

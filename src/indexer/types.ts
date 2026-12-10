@@ -62,7 +62,7 @@ export interface ContractResponse {
   [key: string]: unknown;
 }
 
-export interface ContractDocument extends CurrencyInfo {
+export interface ContractDocument extends CurrencyInfo, ExtrinsicFeeCurrencyInfo {
   contractId: string;
   creator?: string;
   owner?: string;
@@ -96,6 +96,12 @@ export interface CurrencyInfo {
   /** Raw amounts carry `10^decimals` units per whole token. */
   decimals?: number;
   symbol?: string;
+}
+
+/** Added to contracts and results when the currency that paid their extrinsic's fee is known. */
+export interface ExtrinsicFeeCurrencyInfo {
+  extrinsicFeeDecimals?: number;
+  extrinsicFeeSymbol?: string;
 }
 
 export interface ComputeDocument {
@@ -132,12 +138,14 @@ export interface ResultFeeBreakdown {
 }
 
 /** One execution stored in `palliora-compute.results`. */
-export interface ResultDocument extends CurrencyInfo {
+export interface ResultDocument extends CurrencyInfo, ExtrinsicFeeCurrencyInfo {
   resultId: string;
   contractId: string;
   contractType?: string;
   /** Currency of every amount in `feeBreakdown`, inherited from the contract. */
   currency?: IndexedCurrency;
+  /** Currency that paid the `compute.result` extrinsic's transaction fee. */
+  extrinsicFeeCurrency?: IndexedCurrency;
   submitor?: string;
   computeDurationMs?: number;
   executionOutcome?: unknown;
@@ -146,9 +154,17 @@ export interface ResultDocument extends CurrencyInfo {
   [key: string]: unknown;
 }
 
+/**
+ * With only `contractId`, every result of that contract, oldest first. With any other
+ * field (or none), a page of results, newest first, with `total`.
+ */
 export interface ResultsQuery {
-  /** Filter `palliora-compute.results` by parent contract. Required by the indexer. */
-  contractId: string;
+  /** Filter by parent contract. */
+  contractId?: string;
+  /** Filter by the account that submitted the result. */
+  submitor?: string;
+  page?: number;
+  page_size?: number;
 }
 
 export type ContractFlowStatus = "PENDING" | "ACCEPTED" | "PROCESSING" | "COMPLETED";
@@ -230,11 +246,20 @@ export interface EventsData {
   items: ChainEvent[];
   page: number;
   pageSize: number;
+  /** Events matching the query, across all pages. */
+  total: number;
 }
 
 export interface EventsQuery {
   page?: number;
   page_size?: number;
+  /** Pallet name as the chain reports it, e.g. `"tokens"`, `"currencyTxPayment"`. */
+  section?: string;
+  /** Event name, e.g. `"Transfer"`, `"ExchangeRateSet"`. */
+  method?: string;
+  block_height?: number;
+  /** With `block_height`: only that extrinsic's events. */
+  extrinsic_index?: number;
 }
 
 // ── Calls ───────────────────────────────────────────────────────────────────
@@ -316,6 +341,9 @@ export interface ExtrinsicDocument {
   feeCurrency?: IndexedCurrency;
   /** Signed only: raw fee, tip included, in `feeCurrency` units (decimal string). */
   fee?: string;
+  /** `feeCurrency`'s decimals and symbol, when known. */
+  feeDecimals?: number;
+  feeSymbol?: string;
   [key: string]: unknown;
 }
 
@@ -334,10 +362,22 @@ export interface ExtrinsicsQuery {
 
 export interface AddressDocument {
   address: string;
-  balance: string | number;
+  /** Native (PALI) balance, raw units as decimal strings. */
+  data?: {
+    free: string;
+    reserved: string;
+    total: string;
+    miscFrozen: string;
+    [key: string]: unknown;
+  };
   /** Non-native balances (served by `getAddress` only). */
   tokens?: TokenBalanceDocument[];
   [key: string]: unknown;
+}
+
+export interface AddressesQuery {
+  page?: number;
+  page_size?: number;
 }
 
 /** One non-native currency balance of an address, raw units as decimal strings. */
@@ -357,16 +397,37 @@ export interface TokenBalanceDocument {
 
 // ── Currencies ──────────────────────────────────────────────────────────────
 
-/** A non-native currency's registered metadata (vector pallet). */
+/**
+ * A non-native currency: its registered metadata (vector pallet) and its fee exchange rate
+ * (currencyTxPayment). A currency can have a rate before its metadata, so `decimals` and
+ * `symbol` may be absent.
+ */
 export interface CurrencyDocument {
   currency: IndexedCurrency;
   /** The on-chain CurrencyId as JSON, e.g. `{ "foreignAsset": 0 }`. */
   currencyId: unknown;
   /** Raw amounts carry `10^decimals` units per whole token. */
-  decimals: number;
-  symbol: string;
+  decimals?: number;
+  symbol?: string;
   /** Bridge-side asset id; only for assets registered through `registerBridgedAsset`. */
   assetId?: string;
+  /**
+   * Raw FixedU128 (`1e18` = 1.0): the currency's raw units charged per raw unit of PALI fee.
+   * `formatTokenAmount(feeRate, decimals)` is whole tokens per PALI. Absent if never set;
+   * `null` once cleared, when the currency can no longer pay fees.
+   */
+  feeRate?: string | null;
+}
+
+/** One `currencyTxPayment.ExchangeRateSet`; `rate` as in {@link CurrencyDocument.feeRate}. */
+export interface FeeRateChange {
+  rate: string | null;
+  indexer: IndexerMeta;
+}
+
+/** `GET /api/currency/:currency`: the currency plus its last 50 rate changes, newest first. */
+export interface CurrencyDetailDocument extends CurrencyDocument {
+  feeRateHistory: FeeRateChange[];
 }
 
 // ── Blobs ───────────────────────────────────────────────────────────────────

@@ -122,7 +122,8 @@ const { data: usages } = await getArtefactContracts(client, "0xartefact...");
 | `getContracts(client, query?)` | `GET /api/contracts` | `PaginatedResponse<ContractDocument>` |
 | `getContract(client, id)` | `GET /api/contract/:id` | `SuccessResponse<ContractDocument>` |
 | `getCompute(client, id)` | `GET /api/compute/:id` | `SuccessResponse<ComputeDocument>` |
-| `getResults(client, { contractId })` | `GET /api/results?contractId=` | `SuccessResponse<ResultDocument[]>` |
+| `getResults(client, { contractId })` | `GET /api/results?contractId=` | `SuccessResponse<ResultDocument[]>`, oldest first |
+| `getResults(client, { submitor?, contractId?, page?, page_size? })` | `GET /api/results` | `PaginatedResponse<ResultDocument>`, newest first |
 | `getResult(client, resultId)` | `GET /api/result/:id` | `SuccessResponse<ResultDocument>` |
 | `getContractFlow(client, id)` | contract + compute + results + phases | `SuccessResponse<ContractFlow>` |
 | `normalizeComputes(compute)` | pure helper | `ComputeDocument[]` |
@@ -180,7 +181,7 @@ const { data } = await getBlocks(client, { page: 0, page_size: 5 });
 
 | Function | Endpoint | Returns |
 |---|---|---|
-| `getTransfers(client, query?)` | `GET /api/transfers` | `SuccessResponse<TransferDocument[]>` |
+| `getTransfers(client, query?)` | `GET /api/transfers` | `PaginatedResponse<TransferDocument>` |
 
 ### Extrinsics (transactions)
 
@@ -207,7 +208,8 @@ Indexer excludes `nonce`, `_id`, `tip`, `signature` from responses.
 
 | Function | Endpoint | Returns |
 |---|---|---|
-| `getAddresses(client)` | `GET /api/addresses` | `AddressDocument[]` (raw array) |
+| `getAddresses(client)` | `GET /api/addresses` | `AddressDocument[]` (raw array, top 50) |
+| `getAddresses(client, { page?, page_size? })` | `GET /api/addresses` | `PaginatedResponse<AddressDocument>` |
 | `getAddress(client, address)` | `GET /api/address/:address` | `DataOnlyResponse<AddressDocument>` |
 | `getAddressTokens(client, address)` | `GET /api/address/:address/tokens` | `DataOnlyResponse<TokenBalanceDocument[]>` |
 
@@ -219,7 +221,7 @@ chain has none registered.
 | Function | Endpoint | Returns |
 |---|---|---|
 | `getCurrencies(client)` | `GET /api/currencies` | `DataOnlyResponse<CurrencyDocument[]>` |
-| `getCurrency(client, currency)` | `GET /api/currency/:currency` | `DataOnlyResponse<CurrencyDocument>` |
+| `getCurrency(client, currency)` | `GET /api/currency/:currency` | `DataOnlyResponse<CurrencyDetailDocument>` (adds `feeRateHistory`) |
 | `getCurrencyDecimals(client, currency)` | `GET /api/currency/:currency` (cached; `Native` is 18 without a request) | `number` |
 
 `currency` is `"USDC"` or `"ForeignAsset:<id>"`; `404` when the currency has no registered metadata.
@@ -228,8 +230,22 @@ Amounts everywhere are raw units. Transfers, contracts and results carry `decima
 the currency is known; scale with `formatTokenAmount(raw, decimals)` and parse user input with
 `parseTokenAmount("1.5", decimals)`.
 
+`feeRate` is the currency's fee exchange rate, a raw FixedU128 (`1e18` = 1.0): its raw units per raw
+unit of PALI fee, so `formatTokenAmount(feeRate, decimals)` is whole tokens per PALI. It is `null`
+once cleared. Extrinsics carry `feeDecimals`/`feeSymbol` for their `feeCurrency`; contracts and
+results carry `extrinsicFeeDecimals`/`extrinsicFeeSymbol`.
+
 Address filters: `getTransfers(client, { address })` (either side), `{ from }`, `{ to }`;
 `getExtrinsics(client, { signer })`.
+
+### Events
+
+| Function | Endpoint | Returns |
+|---|---|---|
+| `getEvents(client, query?)` | `GET /api/events` | `SuccessResponse<EventsData>` (`items`, `page`, `pageSize`, `total`) |
+
+Filters: `section` and `method` (e.g. `{ section: "currencyTxPayment", method: "ExchangeRateSet" }`),
+`block_height`, and with it `extrinsic_index` for one extrinsic's events.
 
 ### Blobs
 

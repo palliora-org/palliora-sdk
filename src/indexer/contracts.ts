@@ -56,15 +56,26 @@ export async function getCompute(
 }
 
 /**
- * Fetch compute results for a contract from `palliora-compute.results`.
+ * Fetch compute results from `palliora-compute.results`.
  *
- * `GET /api/results?contractId=`
+ * `GET /api/results`
+ *
+ * With only `contractId`: every result of that contract, oldest first. With `submitor`,
+ * `page` or `page_size` (or no query): a page of results, newest first, with `total`.
  */
 export async function getResults(
   client: IndexerClient,
-  query: ResultsQuery,
-): Promise<SuccessResponse<ResultDocument[]>> {
-  return client.get("/api/results", { contractId: query.contractId });
+  query: { contractId: string; submitor?: undefined; page?: undefined; page_size?: undefined },
+): Promise<SuccessResponse<ResultDocument[]>>;
+export async function getResults(
+  client: IndexerClient,
+  query?: ResultsQuery,
+): Promise<PaginatedResponse<ResultDocument>>;
+export async function getResults(
+  client: IndexerClient,
+  query?: ResultsQuery,
+): Promise<SuccessResponse<ResultDocument[]> | PaginatedResponse<ResultDocument>> {
+  return client.get("/api/results", query ? { ...query } : undefined);
 }
 
 /**

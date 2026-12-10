@@ -7,7 +7,8 @@ import type { EventsData, EventsQuery, SuccessResponse } from "./types";
  * `GET /api/events`
  *
  * @param client  Configured {@link IndexerClient}
- * @param query   Pagination — `page` (0-indexed), `page_size`
+ * @param query   Pagination — `page` (0-indexed), `page_size`; filters — `section`, `method`,
+ *                `block_height`, and with it `extrinsic_index`. `data.total` counts all matches.
  */
 export async function getEvents(
   client: IndexerClient,
