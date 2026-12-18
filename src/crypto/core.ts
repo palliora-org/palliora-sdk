@@ -620,6 +620,32 @@ function fp12ToHex(fp12: Fp12): string {
 	].join("");
 }
 
+/** Guardian shares a ciphertext requires, when the group has at least that many guardians. */
+const GUARDIAN_THRESHOLD = 2;
+
+/**
+ * Whether `pk` belongs to a public slot of the group: the dummy party in slot 0 or a filler.
+ * Their secret key is 1, so their BLS key is the generator and anyone can compute their share.
+ */
+const isPublicSlot = (pk: PublicKey): boolean => pk.bls_pk.equals(bls.G1.ProjectivePoint.BASE);
+
+/**
+ * The ciphertext threshold for a group, so that `GUARDIAN_THRESHOLD` real guardians (or every
+ * guardian, in a smaller group) are needed to decrypt.
+ *
+ * A group of `g` guardians is padded to a power of two with filler slots whose shares are
+ * public. Every decryption counts them, so the threshold is raised by their number; without
+ * that, the fillers alone could decrypt.
+ */
+const groupThreshold = (apk: AggregateKey): number => {
+	const fillers = apk.pk.slice(1).filter(isPublicSlot).length;
+	const guardians = apk.pk.length - 1 - fillers;
+	if (guardians < 1) {
+		throw new Error('Guardian group has no guardian keys');
+	}
+	return Math.min(GUARDIAN_THRESHOLD, guardians) + fillers;
+};
+
 const testCrypt = (
 	kzg: string,
 	agg_key: string,
@@ -633,7 +659,7 @@ const testCrypt = (
 		const powersOfTau = decodePowersOfTau(kzg);
 		const aggregateKey = decodeAggregateKey(agg_key);
 
-		const ciph = encrypt(powersOfTau, aggregateKey, 2);
+		const ciph = encrypt(powersOfTau, aggregateKey, groupThreshold(aggregateKey));
 		const encoded = encodeCiphertext(ciph);
 		const ikm = fp12ToHex(ciph.enc_key);
 
