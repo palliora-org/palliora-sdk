@@ -25,3 +25,13 @@ describe("groupThreshold", () => {
     });
   }
 });
+
+describe("encrypt", () => {
+  it("draws a fresh gamma for every ciphertext", () => {
+    const agg = (fixtures.groups as Record<string, string>)["3"];
+    const a = testCrypt(fixtures.tauParams, agg).ciph;
+    const b = testCrypt(fixtures.tauParams, agg).ciph;
+    // A repeated gamma_g2 would make each guardian's share identical across ciphertexts.
+    expect(a.gamma_g2.equals(b.gamma_g2)).toBe(false);
+  });
+});

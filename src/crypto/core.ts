@@ -110,17 +110,11 @@ type PowersOfTau = {
  * @returns A Ciphertext object containing the encrypted data.
  */
 const encrypt = (params: PowersOfTau, apk: AggregateKey, t: number) => {
-	// Initialize an ArrayBuffer (tau) from a fixed string
-	const gamma = bls.fields.Fr.create(
-		BigInt(
-			"0x" +
-			reverseEndianess(
-				"8660d3c2a2ab458dd6da04d3e7cb5cf6edb702dfa2fa0c952cd6f3bcdc0fdb1a",
-			),
-		),
-	);
-	// console.log(gamma.toString(16));
-	// const gamma = bls.G1.normPrivateKeyToScalar(bls.utils.randomPrivateKey());
+	// gamma must be fresh for every ciphertext. A guardian's partial decryption is
+	// `sk * gamma_g2`, so a gamma reused across ciphertexts makes every guardian's share the same
+	// for all of them: whoever collects the shares once can decrypt every other ciphertext for
+	// that group without the guardians.
+	const gamma = bls.G1.normPrivateKeyToScalar(bls.utils.randomPrivateKey());
 	const gamma_g2 = params.powers_of_h[0].multiply(gamma);
 	// console.log(gamma_g2.toHex(true));
 
@@ -710,4 +704,5 @@ export {
 	encodeCiphertext,
 	encrypt as ecncryptTest,
 	testCrypt,
+	groupThreshold,
 };
