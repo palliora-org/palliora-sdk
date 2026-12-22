@@ -198,14 +198,15 @@ is left, the submitter receives the remainder and nothing fails; `SubmitorFeePai
 `InputFeePaid` and `DecryptionFeePaid` report the amount that actually moved, not the
 amount owed.
 
-### 2.6 Gasless agreements
+### 2.6 Gasless agreements and invokes
 
-Root can make `compute.agreement` free of transaction fees, for every contract type,
-without a runtime upgrade:
+Root can make `compute.agreement` (every contract type) and `compute.invoke` free of the
+weight-based transaction fee, without a runtime upgrade:
 
 ```ts
-// Root only. `null` turns it off again; pooled free agreements then become paid.
-api.tx.compute.setGasless({ maxPerBlock: 20, maxLen: 4096 });
+// Root only. `null` turns it off again; pooled free calls then become paid.
+// maxLen 4294967295 (u32::MAX) leaves size uncapped; block length is then the only limit.
+api.tx.compute.setGasless({ maxPerBlock: 20, maxLen: 4294967295 });
 const policy = await api.query.compute.gasless(); // Option<GaslessPolicy>; None = off
 ```
 
@@ -213,8 +214,13 @@ It ships **off**. While it is on, an agreement whose encoded `Contract` is at mo
 `maxLen` bytes is dispatched with `Pays::No`: the signer pays no fee and needs no native
 balance at all, only the contract currency the deposit (or storage fee) is paid in.
 `payment.queryInfo` reports a `partialFee` of 0. A tip is still charged. A larger
-contract pays as before. **No other call becomes free** — `invoke`, `submitData`,
-`result` and the guardian-group calls still pay.
+contract pays as before. An `invoke` is free on the same terms when its `guardians`,
+`cipher` and `input` together encode to at most `maxLen` bytes. The recommended `maxLen`
+is `u32::MAX`, so no agreement or invoke pays for its size; root can lower it later,
+without an upgrade, if large free calls are abused. **No other call becomes
+free** — `submitData`, `result` and the guardian-group calls still pay. Free calls waive
+only the transaction fee: deposits, the storage fee (§2.7) and everything paid out of the
+deposit at `result` (§2.5) are unchanged.
 
 Because a free agreement costs nothing to include, `CheckCompute` admits one to the pool
 only if it is certain to succeed at dispatch:
@@ -227,17 +233,26 @@ only if it is certain to succeed at dispatch:
   here too.
 
 Any failure makes it `Invalid: Custom(150)`. The fee floor and the guardian gates of §2.1
-apply exactly as to a paid agreement. Two consequences differ from paid agreements:
+apply exactly as to a paid agreement.
+
+A free invoke is admitted only if it would succeed: every `invoke` check of §3.6 passes,
+including the funding rule, or the invoke settles an expired or exhausted subscription
+(§3.6). That settling happens once per contract; after it, further invokes fail with
+`ContractSettled`. A free invoke that would fail is `Invalid: Custom(150)`.
+
+Two consequences differ from paid calls:
 
 - **A rejected free agreement leaves no trace.** When a guardian's rejection arrives, the
   agreement is revalidated, fails, and is dropped from the pool. Watch for the
   transaction becoming invalid or dropped, not for `AgreementFailed`.
-- **Free agreements are capped per block** at `maxPerBlock`. One over the cap is not
-  rejected: it waits in the pool for a later block. Paid agreements are not counted
-  against the cap, and a tip still raises a free agreement's priority.
+- **Free calls are capped per block** at `maxPerBlock`, free agreements and free invokes
+  together. One over the cap is not rejected: it waits in the pool for a later block.
+  Paid calls are not counted against the cap, and a tip still raises a free call's
+  priority.
 
 Every free agreement still locks or spends value — a deposit refunded at settlement, or a
-non-refundable storage fee — which is what keeps free agreements from being free spam. A
+non-refundable storage fee — and every free invoke is backed by a reserve that pays its
+result. That is what keeps free calls from being free spam. A
 free `Dormant` agreement costs nothing while the storage fee is zero, so root sets that fee
 before turning gasless on.
 
@@ -424,6 +439,12 @@ signal. Once the contract has settled, every further `invoke` fails with `Contra
 reserved at agreement time, so any other signer fails with `NotContractOwner`. A contract
 can have at most `compute.maxOpenInvocations` (64) requests waiting for a result; invoking
 past that fails with `TooManyOpenInvocations` until a result frees a slot.
+
+**Every invocation must be funded.** What is left of the reserve has to cover this
+invocation and every open one at the fee floor — the §2.2 formula, with one block of
+compute each — or `invoke` fails with `InvocationUnfunded`. A deposit of exactly the floor
+therefore runs one invocation at a time. Results free the funding as they land; budget
+for as many concurrent invocations as you mean to keep open.
 
 **Every contract gets a deadline at creation:** `current_block + ContractDeadlineDuration`
 (14400 blocks at genesis), independent of the `deadline` field inside `ComputeInfo`. An
@@ -1027,9 +1048,9 @@ helpers. You need to construct one by hand only when calling `api.tx` directly.
 | `ZeroComputeRate` | `computeRate` is 0 on an `Active`/`Subscription` contract. Only `Dormant` may be 0. |
 | `AgreementFailed` event, nothing reserved | A guardian rejected the offer — `computeRate` under its threshold (§2.4). |
 | Free `agreement` dropped from the pool, no `AgreementFailed` | A guardian rejected a free agreement (§2.6). Same cause as `AgreementFailed`. |
-| `Invalid: Custom(150)` | A free agreement would fail at dispatch: rejected already, a contract check, a deposit that cannot be reserved, or a storage fee that cannot be paid (§2.6). |
+| `Invalid: Custom(150)` | A free agreement or invoke would fail at dispatch: rejected already, a contract check, a deposit that cannot be reserved, a storage fee that cannot be paid, or an invoke that fails its checks (§2.6). |
 | `Invalid: Payment` on a `Dormant` agreement | The owner cannot pay the storage fee in `currencyId`, or that currency has no exchange rate (§2.7). |
-| Free `agreement` waits several blocks | The per-block cap of free agreements was full (§2.6). A tip raises its priority. |
+| Free `agreement` or `invoke` waits several blocks | The per-block cap of free calls was full (§2.6). A tip raises its priority. |
 | `ForbiddenCompute` | Non-default `ComputePayload` on a call not in the allowlist (§8). |
 | `Invalid: Custom(149)` | `guardians` is empty while `compute.program` is not `"Null"` (§3.2). |
 | `Invalid: Custom(145)` | Duplicate entries in `guardians` (§3.2). |
@@ -1051,6 +1072,7 @@ helpers. You need to construct one by hand only when calling `api.tx` directly.
 | `InvalidAgreement` on `submitData` | The agreement is not `Accepted`, or you are not its owner (§3.6). |
 | `NotContractOwner` | `invoke` called by someone other than the contract owner (§3.6). |
 | `TooManyOpenInvocations` | `invoke` while the contract already has `maxOpenInvocations` requests waiting for a result (§3.6). Wait for a result. |
+| `InvocationUnfunded` | The remaining reserve does not cover this invocation and every open one at the fee floor (§3.6). Wait for results, or fund a larger subscription. |
 | `ContractSettled` | Contract already closed — budget exhausted, deadline passed (the runtime settles it then, §3.6), result received, or refunded on rejection. |
 | `AgreementNotFound` | Unknown contract ID, or a `compute.result` whose `request_id` is neither a pending invocation nor a contract (§3.7a). |
 | `ContractExpired` | Declared but never returned by the current runtime; expiry surfaces as `ContractSettled`. |
