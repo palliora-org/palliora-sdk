@@ -668,7 +668,7 @@ What you get instead:
 So there are exactly two supported ways to get a `GuardianGroupInfo`:
 
 ```ts
-// 1. Create a group and watch for the follow-up extrinsic (needs 3 guardians exactly)
+// 1. Create a group and watch for the follow-up extrinsic (3 to 63 guardians)
 const info = await createGuardianGroupAndWatch(account, guardians);
 
 // 2. Reconstruct one you created earlier, from the block+index you recorded at the time
@@ -689,6 +689,15 @@ transaction carrying the computed parameters, typically a few blocks later. `max
 
 To *list* groups, index `DaccGuardianGroup` events or `daccGuardianGroupInfo` extrinsics
 from block history yourself, and keep your own record. There is no chain-side index.
+
+**Any number of guardians works; the threshold accounts for padding.** The threshold scheme
+needs a power-of-two group size, so the guardians pad a group of `g` guardians to
+`(g + 1).next_power_of_two()` slots: slot 0 is a dummy, then the guardians in list order,
+then filler slots. The dummy and the fillers have a public secret key, so their shares are
+public. `testCrypt` therefore encrypts with a threshold of `min(2, g)` guardians **plus the
+number of fillers** (`groupThreshold`), and guardians refuse a ciphertext whose threshold the
+fillers alone would meet. Encrypting to a padded group with a fixed threshold of 2 would let
+anyone decrypt it — always go through `testCrypt`/`groupThreshold`.
 
 You only need a group for **threshold-encrypted** work (`encryptedInference*`, encrypted
 DA uploads). Plaintext and trusted compute need a guardian *list*, not a group.

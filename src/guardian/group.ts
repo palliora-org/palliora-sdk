@@ -35,12 +35,18 @@ export const createGuardianGroup = async (account: KeyringPair, selectedGuardian
 };
 
 /**
- * Creates a guardian group with exactly 3 guardians, waits for tx confirmation,
+ * Guardians the node can put in one group: the group, padded to a power of two with a dummy
+ * slot and public filler slots, is at most 64 slots (`MAX_GROUP_SIZE` in the guardian).
+ */
+export const MAX_GROUP_GUARDIANS = 63;
+
+/**
+ * Creates a guardian group of 3 to {@link MAX_GROUP_GUARDIANS} guardians, waits for tx confirmation,
  * then watches incoming blocks for the `DaccGuardianGroup` event (emitted by a
  * subsequent `daccGuardianGroupInfo` extrinsic) and returns the decoded args.
  *
  * @param account    Signing account
- * @param guardians  Exactly 3 guardian addresses / peer-ids
+ * @param guardians  3 to 63 guardian addresses / peer-ids, in slot order
  * @param maxBlocks  Give up waiting for the event after this many blocks; 0 = indefinite (default 20)
  */
 export const createGuardianGroupAndWatch = async (
@@ -48,7 +54,10 @@ export const createGuardianGroupAndWatch = async (
   guardians: GuardianAddress[],
   maxBlocks = 20
 ): Promise<GuardianGroupInfo> => {
-  assert(guardians.length === 3, "Exactly 3 guardians are required");
+  assert(
+    guardians.length >= 3 && guardians.length <= MAX_GROUP_GUARDIANS,
+    `A group needs 3 to ${MAX_GROUP_GUARDIANS} guardians`
+  );
   assert(account, "Failed to load account");
 
   const api = await getApi();
