@@ -182,8 +182,17 @@ At `compute.result`, the reserved deposit is split:
 |---|---|
 | Owner of the input contract | `input_fee` (only when **`compute.input`** is a `ContractId`) |
 | The contract's guardians | `threshold_decryption_fee`, split equally among them |
-| The result submitter (the allow-listed or staked account that signed `compute.result`, §5) | `result_fee + (computeRate × compute_duration_ms)` |
+| The result submitter (the allow-listed or staked account that signed `compute.result`, §5) | `result_fee + compute_fee − protocol_fee`, where `compute_fee = computeRate × compute_duration_ms` |
+| The protocol treasury (`api.query.compute.protocolTreasury()`) | `protocol_fee = protocolFeeRate × compute_fee` |
 | You, the contract owner | Everything still reserved, refunded at settlement |
+
+The protocol fee is cut from the submitter's share, not charged on top: what you pay, and the
+fee floor (§2.2), are the same whatever the rate. `protocolTreasury` and `protocolFeeRate`
+(a `Perbill`, read with `api.query.compute.protocolFeeRate()`) are set at genesis and changed by
+root with `compute.setProtocolTreasury(account)` and `compute.setProtocolFeeRate(rate)` (events
+`ProtocolTreasurySet`, `ProtocolFeeRateSet`). No protocol fee is taken while no protocol treasury is set, or when the
+protocol treasury cannot receive it (a native account holding nothing); the submitter then
+keeps the whole compute fee. It is reported as `ProtocolFeePaid { treasury, amount }`.
 
 The split divides by the contract's real guardian count; any remainder of the division goes
 one unit each to the first guardians in the list. A single-guardian contract pays that
@@ -194,7 +203,8 @@ alone, so referencing a contract from `compute.program` — a stored program, sa
 nothing and pays its owner nothing.
 
 Each payment stops at what is still reserved. If `compute_duration_ms` asks for more than
-is left, the submitter receives the remainder and nothing fails; `SubmitorFeePaid`,
+is left, the submitter receives the remainder and nothing fails, and the protocol fee is
+`protocolFeeRate` of the compute fee actually paid; `SubmitorFeePaid`, `ProtocolFeePaid`,
 `InputFeePaid` and `DecryptionFeePaid` report the amount that actually moved, not the
 amount owed.
 
@@ -258,8 +268,8 @@ before turning gasless on.
 
 ### 2.7 The `Dormant` storage fee
 
-Every `Dormant` agreement, free or paid, pays a storage fee to the treasury for the state
-and DA bytes it keeps for good:
+Every `Dormant` agreement, free or paid, pays a storage fee to the protocol treasury
+(`api.query.compute.protocolTreasury()`, §2.5) for the state and DA bytes it keeps for good:
 
 ```
 storage_fee_native = base + per_byte × encoded size of the Contract
@@ -275,8 +285,9 @@ fee is non-zero, a currency with no rate cannot pay it (pallet error `UnpricedCu
 The fee is a transfer, not a reserve: it is never refunded. It is paid inside
 `compute.agreement` and reported as `StorageFeePaid { contractId, who, amount }`. A
 `Dormant` agreement the guardians rejected pays nothing. One whose owner cannot pay the
-fee — too little balance, or an unpriced currency — is refused before inclusion
-(`Invalid: Payment` when paid, `Invalid: Custom(150)` when free). The fee is unrelated to
+fee — too little balance, an unpriced currency, or no protocol treasury set (pallet error
+`ProtocolTreasuryUnset`) — is refused before inclusion (`Invalid: Payment` when paid,
+`Invalid: Custom(150)` when free). The fee is unrelated to
 `fees`, which on a `Dormant` contract is still its `usage_price` (§3.6).
 
 ---
@@ -734,7 +745,8 @@ The rules that make results fail:
   kind. Any other signer fails with `NotResultSubmitter`, and the pool already refuses it as
   `BadSigner`. The SDK's `isResultSubmitter`, `hasResultSubmitterStake` and
   `registerResultSubmitter` mirror these checks.
-- **`submitor` must be the signer.** It is the account paid the result and compute fee, and
+- **`submitor` must be the signer.** It is the account paid the result fee and the compute
+  fee less the protocol fee (§2.5), and
   it stays a parameter only so the call keeps its encoding. Naming anyone else fails with
   `InvalidSubmittor`.
 - **A `Subscription` result must answer an invocation.** `request_id` must be an invocation
@@ -773,7 +785,7 @@ together:
 | `compute.ExecutionSuccess` / `ExecutionFailed` / `ExecutionTerminated` | How the job ended |
 | `compute.ExecutionFullSettlement` / `ExecutionPartialSettlement` | How the budget resolved |
 | `compute.ContractSettled { refunded, reason }` | Funds returned. `reason` is `ResultReceived`, `DeadlineReached`, `BudgetExhausted`, `DataSubmitted` (§3.6) or `Rejected` — the last leaves the contract `Rejected`, not `Settled` (§3.6). Deadline settlements and rejection refunds are emitted from block hooks, not from an extrinsic |
-| `compute.SubmitorFeePaid` / `InputFeePaid` / `DecryptionFeePaid` | Who was paid, and how much actually moved (§2.5) |
+| `compute.SubmitorFeePaid` / `ProtocolFeePaid` / `InputFeePaid` / `DecryptionFeePaid` | Who was paid, and how much actually moved (§2.5) |
 
 `ComputeResult` and `ExecutionFailed` can both fire for the same request: a job that ran
 and failed still consumed compute and still pays out.
@@ -1059,6 +1071,7 @@ helpers. You need to construct one by hand only when calling `api.tx` directly.
 | Free `agreement` dropped from the pool, no `AgreementFailed` | A guardian rejected a free agreement (§2.6). Same cause as `AgreementFailed`. |
 | `Invalid: Custom(150)` | A free agreement or invoke would fail at dispatch: rejected already, a contract check, a deposit that cannot be reserved, a storage fee that cannot be paid, or an invoke that fails its checks (§2.6). |
 | `Invalid: Payment` on a `Dormant` agreement | The owner cannot pay the storage fee in `currencyId`, or that currency has no exchange rate (§2.7). |
+| `ProtocolTreasuryUnset` | A `Dormant` agreement owes a storage fee, but the chain has no protocol treasury to pay it to (§2.7). |
 | Free `agreement` or `invoke` waits several blocks | The per-block cap of free calls was full (§2.6). A tip raises its priority. |
 | `ForbiddenCompute` | Non-default `ComputePayload` on a call not in the allowlist (§8). |
 | `Invalid: Custom(149)` | `guardians` is empty while `compute.program` is not `"Null"` (§3.2). |
