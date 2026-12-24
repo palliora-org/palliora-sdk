@@ -78,6 +78,8 @@ export interface ContractDocument extends CurrencyInfo, ExtrinsicFeeCurrencyInfo
   currency?: IndexedCurrency;
   /** Currency that paid the agreement extrinsic's transaction fee. */
   extrinsicFeeCurrency?: IndexedCurrency;
+  /** Storage fee a `Dormant` contract paid the protocol treasury, in `currency`. Absent when none was charged. */
+  storageFee?: ResultFeeParty;
   creationTime?: number;
   computeTx?: unknown;
   indexer?: IndexerMeta;
@@ -130,6 +132,11 @@ export interface ResultFeeBreakdown {
   thresholdDecryptionFee?: unknown;
   computeFee?: ResultFeeParty | null;
   submitorFee?: ResultFeeParty | null;
+  /**
+   * The protocol treasury's share of the compute fee, cut from `submitorFee` rather than
+   * charged on top. `null` when the chain took none; absent on results indexed before it.
+   */
+  protocolFee?: ResultFeeParty | null;
   resultFee?: string;
   totalCharged?: string;
   reservedFee?: string;
